@@ -1,0 +1,316 @@
+// Prisma schema for the Intern Hiring Platform
+// SQLite is used for local development. Swap to PostgreSQL in production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------------------------------------------------------
+// AUTH & USERS
+// ----------------------------------------------------------------------------
+
+// Role values: "ADMIN" | "EVALUATOR" | "CANDIDATE"
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         String
+  // Optional descriptor for evaluators: "TECHNICAL" | "MANAGER" | "PANEL"
+  evaluatorRole String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  candidateProfile  CandidateProfile?
+  round2Evaluations EvaluationRound2[]   @relation("EvaluatorRound2")
+  finalEvaluations  FinalPanelEvaluation[] @relation("EvaluatorFinal")
+  statusChanges     CandidateStatusHistory[] @relation("StatusChangedBy")
+  evaluatorAssignments EvaluatorAssignment[] @relation("EvaluatorAssigned")
+}
+
+// ----------------------------------------------------------------------------
+// CANDIDATE PROFILE
+// ----------------------------------------------------------------------------
+
+model CandidateProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  phone              String
+  college            String
+  degree             String
+  graduationYear     Int
+
+  githubUrl          String?
+  linkedinUrl        String?
+  portfolioUrl       String?
+
+  resumeFileName     String?
+  // Stored as relative public path, e.g. /uploads/<id>.pdf
+  resumeUrl          String?
+
+  // Comma-separated for simplicity in SQLite
+  skills             String
+  projects           String
+  priorExperience    String?
+  whyInternship      String
+
+  // Workflow status. See lib/workflow.ts for the enum + transitions.
+  status             String   @default("APPLIED")
+  appliedAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  testAssignment     CandidateTestAssignment?
+  round1Result       Round1Result?
+  round2Evaluations  EvaluationRound2[]
+  finalEvaluations   FinalPanelEvaluation[]
+  statusHistory      CandidateStatusHistory[]
+  evaluatorAssignments EvaluatorAssignment[]
+
+  @@index([status])
+}
+
+// ----------------------------------------------------------------------------
+// ROUND 1: QUESTION SETS, QUESTIONS, OPTIONS
+// ----------------------------------------------------------------------------
+
+model QuestionSet {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  // Total minutes for the test.
+  durationMin Int      @default(20)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions   Question[]
+  assignments CandidateTestAssignment[]
+}
+
+// Category values: "CSE_FUNDAMENTALS" | "AI_ML_BASICS" | "DSA" | "BAR_RAISER"
+// Difficulty: "EASY" | "MEDIUM" | "HARD"
+model Question {
+  id            String   @id @default(cuid())
+  questionSetId String
+  questionSet   QuestionSet @relation(fields: [questionSetId], references: [id], onDelete: Cascade)
+
+  category      String
+  difficulty    String   @default("MEDIUM")
+  marks         Int      @default(1)
+
+  text          String
+  explanation   String?
+  // Display order within the set.
+  order         Int      @default(0)
+
+  options       AnswerOption[]
+  candidateAnswers CandidateAnswer[]
+
+  @@index([questionSetId])
+}
+
+model AnswerOption {
+  id          String   @id @default(cuid())
+  questionId  String
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text        String
+  isCorrect   Boolean  @default(false)
+  // Display order within the question.
+  order       Int      @default(0)
+
+  candidateAnswers CandidateAnswer[]
+
+  @@index([questionId])
+}
+
+// ----------------------------------------------------------------------------
+// ROUND 1: CANDIDATE TEST ASSIGNMENT, ANSWERS, RESULT
+// ----------------------------------------------------------------------------
+
+model CandidateTestAssignment {
+  id            String   @id @default(cuid())
+  candidateId   String   @unique
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  questionSetId String
+  questionSet   QuestionSet @relation(fields: [questionSetId], references: [id])
+
+  assignedAt    DateTime @default(now())
+  startedAt     DateTime?
+  submittedAt   DateTime?
+
+  answers       CandidateAnswer[]
+  result        Round1Result?
+
+  @@index([questionSetId])
+}
+
+model CandidateAnswer {
+  id            String   @id @default(cuid())
+  assignmentId  String
+  assignment    CandidateTestAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  questionId    String
+  question      Question @relation(fields: [questionId], references: [id])
+  selectedOptionId String?
+  selectedOption AnswerOption? @relation(fields: [selectedOptionId], references: [id])
+
+  isCorrect     Boolean  @default(false)
+  marksAwarded  Int      @default(0)
+  answeredAt    DateTime @default(now())
+
+  @@unique([assignmentId, questionId])
+  @@index([questionId])
+}
+
+model Round1Result {
+  id            String   @id @default(cuid())
+  assignmentId  String   @unique
+  assignment    CandidateTestAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  candidateId   String   @unique
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  totalMarks    Int
+  scoredMarks   Int
+  // Percentage 0-100, two decimals stored as Float.
+  percentage    Float
+  // Score per category (JSON-encoded string).
+  categoryBreakdown String
+
+  passed        Boolean  @default(false)
+  shortlisted   Boolean  @default(false)
+  rank          Int?
+
+  computedAt    DateTime @default(now())
+}
+
+// ----------------------------------------------------------------------------
+// ROUND 2 RUBRIC EVALUATION
+// ----------------------------------------------------------------------------
+
+// Each rating field is 1-5. Comments are optional per dimension.
+model EvaluationRound2 {
+  id              String   @id @default(cuid())
+  candidateId     String
+  candidate       CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  evaluatorId     String
+  evaluator       User     @relation("EvaluatorRound2", fields: [evaluatorId], references: [id])
+  // "TECHNICAL" | "MANAGER"
+  evaluatorRole   String
+
+  dsaRating              Int
+  dsaComment             String?
+  designThinkingRating   Int
+  designThinkingComment  String?
+  resumeRating           Int
+  resumeComment          String?
+  communicationRating    Int
+  communicationComment   String?
+  ownershipRating        Int
+  ownershipComment       String?
+  collaborationRating    Int
+  collaborationComment   String?
+  learningMindsetRating  Int
+  learningMindsetComment String?
+  teamFitRating          Int
+  teamFitComment         String?
+
+  // "STRONG_HIRE" | "HIRE" | "HOLD" | "NO_HIRE"
+  recommendation String
+  notes          String?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([candidateId, evaluatorId])
+  @@index([candidateId])
+}
+
+// ----------------------------------------------------------------------------
+// FINAL PANEL EVALUATION
+// ----------------------------------------------------------------------------
+
+model FinalPanelEvaluation {
+  id              String   @id @default(cuid())
+  candidateId     String
+  candidate       CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  evaluatorId     String
+  evaluator       User     @relation("EvaluatorFinal", fields: [evaluatorId], references: [id])
+
+  companyAwarenessRating         Int
+  companyAwarenessComment        String?
+  motivationRating               Int
+  motivationComment              String?
+  brandAlignmentRating           Int
+  brandAlignmentComment          String?
+  professionalismRating          Int
+  professionalismComment         String?
+  communicationConfidenceRating  Int
+  communicationConfidenceComment String?
+  finalSuitabilityRating         Int
+  finalSuitabilityComment        String?
+
+  // "HIRE" | "HOLD" | "REJECT"
+  finalDecision String
+  notes         String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([candidateId, evaluatorId])
+  @@index([candidateId])
+}
+
+// ----------------------------------------------------------------------------
+// EVALUATOR ASSIGNMENTS (which evaluator evaluates which candidate / round)
+// ----------------------------------------------------------------------------
+
+// Round values: "ROUND_2" | "FINAL_PANEL"
+model EvaluatorAssignment {
+  id          String   @id @default(cuid())
+  candidateId String
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  evaluatorId String
+  evaluator   User     @relation("EvaluatorAssigned", fields: [evaluatorId], references: [id], onDelete: Cascade)
+  round       String
+  assignedAt  DateTime @default(now())
+
+  @@unique([candidateId, evaluatorId, round])
+  @@index([evaluatorId])
+}
+
+// ----------------------------------------------------------------------------
+// STATUS HISTORY (audit trail)
+// ----------------------------------------------------------------------------
+
+model CandidateStatusHistory {
+  id           String   @id @default(cuid())
+  candidateId  String
+  candidate    CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  fromStatus   String?
+  toStatus     String
+  changedById  String?
+  changedBy    User?    @relation("StatusChangedBy", fields: [changedById], references: [id])
+  note         String?
+  createdAt    DateTime @default(now())
+
+  @@index([candidateId])
+}
+
+// ----------------------------------------------------------------------------
+// CONFIG (single-row settings used by Admin)
+// ----------------------------------------------------------------------------
+
+model AppConfig {
+  id                String  @id @default("singleton")
+  // Round 1 cutoff percentage (0-100).
+  round1CutoffPct   Int     @default(60)
+  // Default top-N shortlist count after Round 1.
+  shortlistTopN     Int     @default(15)
+  updatedAt         DateTime @updatedAt @default(now())
+}
