@@ -49,7 +49,7 @@ export default async function HomePage() {
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-600 text-white">
             IH
           </span>
-          <span>Intern Hiring</span>
+          <span>ABC Fitness India Intern Hiring 2026</span>
         </div>
         <div className="flex items-center gap-2">
           <Link href="/login" className="btn-ghost">

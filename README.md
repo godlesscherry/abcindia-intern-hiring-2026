@@ -1,4 +1,4 @@
-# Intern Hiring Platform
+# ABC Fitness India Intern Hiring 2026
 
 A production-ready MVP for software developer intern hiring: candidate intake, Round 1 MCQ screening, Round 2 panel evaluation, final panel discussion, ranking, shortlisting, and hiring-status tracking.
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Intern Hiring Platform",
+  title: "ABC Fitness India Intern Hiring 2026",
   description:
     "End-to-end software developer intern hiring: apply, screen, evaluate, hire.",
 };

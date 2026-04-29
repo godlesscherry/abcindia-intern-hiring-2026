@@ -55,7 +55,7 @@ export function AppShell({
               <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-600 text-white">
                 IH
               </span>
-              <span>Intern Hiring</span>
+              <span>ABC Fitness India Intern Hiring 2026</span>
             </Link>
             <nav className="hidden items-center gap-1 md:flex">
               {navItems.map((item) => (

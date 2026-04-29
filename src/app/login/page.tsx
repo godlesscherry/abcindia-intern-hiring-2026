@@ -19,7 +19,7 @@ export default async function LoginPage() {
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-600 text-white">
               IH
             </span>
-            <span>Intern Hiring</span>
+            <span>ABC Fitness India Intern Hiring 2026</span>
           </Link>
         </div>
         <div className="card card-body">

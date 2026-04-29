@@ -1,4 +1,4 @@
-// Prisma schema for the Intern Hiring Platform
+// Prisma schema for ABC Fitness India Intern Hiring 2026
 // SQLite is used for local development. Swap to PostgreSQL in production.
 
 generator client {
